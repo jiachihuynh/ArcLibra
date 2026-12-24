@@ -36,8 +36,14 @@ Cắm Kindle bằng cáp USB và mở khoá màn hình. App tự nhận ra Kindl
 Gửi một cuốn bằng chuột phải → **Gửi sang Kindle**, gửi nhiều cuốn bằng nút **Gửi sang Kindle** trên thanh công cụ.
 
 - AZW3, MOBI, PRC, PDF được chép nguyên file. EPUB cần [Calibre](https://calibre-ebook.com) để chuyển sang AZW3, vì Kindle không đọc được EPUB chép qua cáp.
+- Bìa sách được gửi kèm để hiện ở màn hình chính của Kindle; mỗi lần cắm, app bù lại bìa còn thiếu.
 - App không ghi đè hay xoá sách có sẵn trong Kindle.
 - Sách được khớp theo tên file, hoặc theo tên sách và tác giả. Với Kindle đời mới (kết nối MTP) app chỉ thấy tên file, nên sách đã đổi tên có thể không được đánh dấu.
+
+## Sửa thông tin sách
+
+Chuột phải vào sách → **Sửa thông tin…** để đổi tên sách, tác giả, ảnh bìa, nhà xuất bản, ngày xuất bản. Thông tin mới dùng trong
+app và được ghi vào bản gửi sang Kindle; file gốc trên máy giữ nguyên. Với PDF, Kindle chỉ nhận tên sách mới.
 
 ## Phím tắt
 

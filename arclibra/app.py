@@ -576,9 +576,26 @@ class Window(Gtk.ApplicationWindow):
             ("Đọc", lambda: self.open_book(book_id)),
             ("Bỏ khỏi yêu thích" if row["favorite"] else "Thêm vào yêu thích",
              then(self.lib.set_favorite, book_id, not row["favorite"])),
-            ("Danh mục", cats), *to_kindle, None, show,
+            ("Danh mục", cats), ("Sửa thông tin…", lambda: self._edit_metadata(book_id)), *to_kindle, None, show,
             ("Xoá khỏi thư viện", then(self.lib.hide, book_id,
                                        toast="Đã chuyển vào mục Đã xoá. File sách vẫn còn trên máy."))], event)
+
+    def _edit_metadata(self, book_id):
+        from .metadata import edit
+        if edit(self, self.lib, self.lib.book(book_id), self._pick_picture):
+            self.shelf.cell.forget(book_id)
+            self.refresh()
+            self._scan_metadata()
+
+    def _pick_picture(self, parent):
+        dlg = Gtk.FileChooserNative.new("Chọn ảnh bìa", parent, Gtk.FileChooserAction.OPEN, "Chọn", "Huỷ")
+        flt = Gtk.FileFilter()
+        flt.set_name("Ảnh")
+        flt.add_pixbuf_formats()
+        dlg.add_filter(flt)
+        path = dlg.get_filename() if dlg.run() == Gtk.ResponseType.ACCEPT else None
+        dlg.destroy()
+        return path
 
     def choose_folder(self, parent=None):
         dlg = Gtk.FileChooserNative.new("Chọn thư mục sách", parent or self, Gtk.FileChooserAction.SELECT_FOLDER, "Chọn", "Huỷ")
@@ -690,7 +707,8 @@ class Window(Gtk.ApplicationWindow):
 
     def _scan_metadata(self):
         from .scanner import MetadataWorker
-        jobs = [(r["id"], r["path"], self.lib.cover_path(r["id"])) for r in self.lib.unscanned()]
+        jobs = [(r["id"], r["path"], "" if os.path.exists(self.lib.custom_cover(r["id"])) else self.lib.cover_path(r["id"]))
+                for r in self.lib.unscanned()]
         if not jobs:
             return
         if self._worker is None:
@@ -765,12 +783,13 @@ class Window(Gtk.ApplicationWindow):
         self.book_id = self._add_file(path, unhide)
         self.lib.mark_opened(self.book_id)
         row = self.lib.book(self.book_id)
-        if not row["scanned"] and row["title"] == display_name(path):
+        if not row["scanned"] and not row["edited"] and row["title"] == display_name(path):
             self.lib.db.execute("UPDATE books SET title=?, author=? WHERE id=?", (book.title, book.author, self.book_id))
         self.reader = self.pdf() if kind == "pdf" else self.web()
-        self.reader_bar.set_title(book.title)
-        self.reader_bar.set_subtitle(book.author or None)
-        self.set_title(f"{book.title} - ArcLibra")
+        title, author = (row["title"], row["author"]) if row["edited"] else (book.title, book.author)
+        self.reader_bar.set_title(title)
+        self.reader_bar.set_subtitle(author or None)
+        self.set_title(f"{title} - ArcLibra")
         for w in self._web_only:
             w.set_visible(kind != "pdf")
         self.find_entry.set_text("")

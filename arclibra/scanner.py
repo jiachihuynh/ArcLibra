@@ -95,16 +95,18 @@ class MetadataWorker:
 
 
 def extract(path, cover_path):
+    """An empty cover_path leaves the cover alone."""
     kind = sniff(path)
     if kind == "pdf":
         from .formats.pdf import PdfDocument
         doc = PdfDocument(path)
         w, _ = doc.page_size(0)
-        doc.render(0, COVER_WIDTH / w).write_to_png(cover_path)
+        if cover_path:
+            doc.render(0, COVER_WIDTH / w).write_to_png(cover_path)
         return {"title": doc.title, "author": doc.author}
     book = open_reflowable(path, kind)
     try:
-        data = book.cover()
+        data = cover_path and book.cover()
     except Exception:
         data = None
     if data:

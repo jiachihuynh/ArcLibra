@@ -186,7 +186,7 @@ class Shelf(Gtk.Stack):
         self.on_open = self.on_menu = self.on_sort = lambda *a: None
         self.store = Gtk.ListStore(int, str, str, str, float, str, bool, int, str, bool)
         self.grid = Gtk.IconView(item_width=MIN_W, column_spacing=GAP, row_spacing=14, margin=MARGIN, item_padding=PAD,
-                                 selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True)
+                                 selection_mode=Gtk.SelectionMode.SINGLE)
         self.cell = BookCell(library.cover_path)
         self.grid.pack_start(self.cell, False)
         for name, col in (("book_id", COL_ID), ("title", COL_TITLE), ("author", COL_AUTHOR), ("star", COL_STAR),
@@ -194,7 +194,7 @@ class Shelf(Gtk.Stack):
             self.grid.add_attribute(self.cell, name, col)
         self.grid.set_tooltip_column(COL_NAME)
 
-        self.list = Gtk.TreeView(activate_on_single_click=True, enable_search=False)
+        self.list = Gtk.TreeView(enable_search=False)
         for label, col, width, sort in (("Tên sách", COL_TITLE, 0, "title"), ("Tác giả", COL_AUTHOR, 200, "author"),
                                         ("Định dạng", COL_FORMAT, 100, None), ("Tiến độ", COL_PERCENT, 130, None),
                                         ("Đọc lần cuối", COL_OPENED, 130, "recent")):

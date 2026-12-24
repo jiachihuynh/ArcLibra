@@ -94,6 +94,8 @@ class EpubBook:
         titles = [_text(e) for e in _iter(opf, "title")]
         self.title = next((t for t in titles if t), "") or display_name(self.path)
         self.author = ", ".join(filter(None, (_text(e) for e in _iter(opf, "creator"))))
+        self.publisher = next(filter(None, (_text(e) for e in _iter(opf, "publisher"))), "")
+        self.published = next(filter(None, (_text(e) for e in _iter(opf, "date"))), "")
         self._opf_cover = next((m.get("content") for m in _iter(opf, "meta") if m.get("name") == "cover"), None)
 
         self.chapters, self.weights, self._index = [], [], {}

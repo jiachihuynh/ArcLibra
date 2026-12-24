@@ -362,6 +362,8 @@ class MobiBook:
         self._raw = RawText(db, hdr)
         self.title = next(filter(None, hdr.exth_text(503)), "") or hdr.title or display_name(path)
         self.author = ", ".join(filter(None, hdr.exth_text(100)))
+        self.publisher = next(filter(None, hdr.exth_text(101)), "")
+        self.published = next(filter(None, hdr.exth_text(106)), "")
         self.kf8 = hdr.version == 8
         if self.kf8:
             self._open_kf8()

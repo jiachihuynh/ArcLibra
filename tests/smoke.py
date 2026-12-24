@@ -265,6 +265,7 @@ def plug_kindle(w, ids):
     else:
         check("EPUB without calibre explained", "Calibre" in w.toast_label.get_text(), w.toast_label.get_text())
         check("long message fits", w.toast.get_allocated_height() < 160, w.toast.get_allocated_height())
+    edit_metadata(w, ids["Cuốn hai"])
     w.nav.view = "kindle"
     w.refresh()
     check("Kindle view", len(w.shelf.store) == len(ticked()) >= 2, len(w.shelf.store))
@@ -274,6 +275,42 @@ def plug_kindle(w, ids):
     GLib.timeout_add(1500, lambda: shot("11-kindle-choose") or [d.response(Gtk.ResponseType.CANCEL)
                      for d in Gtk.Window.list_toplevels() if type(d) is Gtk.Dialog and d.get_visible()] and False)
     w.kindle.choose(w)
+
+
+def edit_metadata(w, book):
+    from arclibra import metadata
+    picture = os.path.join(tmp, "bìa.png")
+    s = cairo.ImageSurface(cairo.FORMAT_RGB24, 400, 600)
+    c = cairo.Context(s)
+    c.set_source_rgb(0.1, 0.5, 0.3)
+    c.paint()
+    s.write_to_png(picture)
+
+    def everything(widget):
+        yield widget
+        if isinstance(widget, Gtk.Container):
+            for child in widget.get_children():
+                yield from everything(child)
+
+    def fill():
+        dlg = next(d for d in Gtk.Window.list_toplevels() if type(d) is Gtk.Dialog and d.get_visible())
+        entries = [e for e in everything(dlg) if isinstance(e, Gtk.Entry)]
+        entries.sort(key=lambda e: e.get_allocation().y)
+        entries[3].set_text("99/2024")
+        check("wrong date refused", not dlg.get_widget_for_response(Gtk.ResponseType.OK).get_sensitive())
+        for e, text in zip(entries, ("Cuốn hai (sửa)", "Lê Thử", "NXB Trẻ", "18/05/2024")):
+            e.set_text(text)
+        next(b for b in everything(dlg) if isinstance(b, Gtk.Button) and b.get_label() == "Đổi ảnh bìa…").clicked()
+        shot("12-edit")
+        dlg.response(Gtk.ResponseType.OK)
+        return False
+    w._pick_picture = lambda parent: picture
+    GLib.timeout_add(600, fill)
+    w._edit_metadata(book)
+    row = w.lib.book(book)
+    check("metadata saved", (row["title"], row["author"], row["publisher"], row["published"])
+          == ("Cuốn hai (sửa)", "Lê Thử", "NXB Trẻ", "2024-05-18") and os.path.exists(w.lib.custom_cover(book)))
+    check("still matched on the Kindle", w.kindle.has(row))
 
 
 def unplug_kindle(w):

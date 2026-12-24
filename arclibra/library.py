@@ -60,6 +60,11 @@ class Library:
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;" + _SCHEMA)
         if "favorite" not in [r["name"] for r in self.db.execute("PRAGMA table_info(books)")]:   # made by 1.0
             self.db.execute("ALTER TABLE books ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+        if "edited" not in [r["name"] for r in self.db.execute("PRAGMA table_info(books)")]:     # made before 1.4
+            for column in ("edited INTEGER NOT NULL DEFAULT 0", "publisher TEXT NOT NULL DEFAULT ''",
+                           "published TEXT NOT NULL DEFAULT ''", "file_title TEXT NOT NULL DEFAULT ''",
+                           "file_author TEXT NOT NULL DEFAULT ''"):      # as before the first edit
+                self.db.execute("ALTER TABLE books ADD COLUMN " + column)
         self.settings = dict(DEFAULTS)
         for k, v in self.db.execute("SELECT key, value FROM settings"):
             self.settings[k] = json.loads(v)
@@ -77,6 +82,10 @@ class Library:
 
     def cover_path(self, book_id):
         return os.path.join(self.dir, "covers", f"{book_id}.png")
+
+    def custom_cover(self, book_id):
+        """Full-size cover chosen by the user; the file only exists then."""
+        return os.path.join(self.dir, "covers", f"{book_id}-custom.jpg")
 
     # -- books -------------------------------------------------------------
     def books(self, query="", sort="recent", view="all"):
@@ -147,7 +156,30 @@ class Library:
         return None
 
     def set_metadata(self, book_id, title, author):
-        self.db.execute("UPDATE books SET title=?, author=?, scanned=1 WHERE id=?", (title, author, book_id))
+        """What the file says; never replaces what the user typed."""
+        self.db.execute("UPDATE books SET title=iif(edited, title, ?), author=iif(edited, author, ?), scanned=1 WHERE id=?",
+                        (title, author, book_id))
+
+    def edit_metadata(self, book_id, title, author, publisher, published):
+        self.db.execute("UPDATE books SET file_title=iif(edited, file_title, title), file_author=iif(edited, file_author, "
+                        "author), title=?, author=?, publisher=?, published=?, edited=1 WHERE id=?",
+                        (title, author, publisher, published, book_id))
+
+    def reset_metadata(self, book_id):
+        """Back to what the file says, once it has been scanned again."""
+        for path in (self.custom_cover(book_id), self.cover_path(book_id)):
+            if os.path.exists(path):
+                os.remove(path)
+        self.db.execute("UPDATE books SET edited=0, publisher='', published='', scanned=0 WHERE id=?", (book_id,))
+
+    def changes(self, row):
+        """Edited metadata to put into copies of the book, or None."""
+        if not row["edited"]:
+            return None
+        cover = self.custom_cover(row["id"])
+        return {"title": row["title"], "authors": [a.strip() for a in row["author"].split("&") if a.strip()],
+                "publisher": row["publisher"], "published": row["published"],
+                "cover": cover if os.path.exists(cover) else None}
 
     def mark_scanned(self, book_id):
         self.db.execute("UPDATE books SET scanned=1 WHERE id=?", (book_id,))

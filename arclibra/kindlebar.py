@@ -268,7 +268,7 @@ class KindleBar(Gtk.Revealer):
         if self._thread:                         # a check is running: it ends within moments
             GLib.timeout_add(200, lambda: self.send(ids) and False)
             return
-        jobs = [(r["path"], r["title"]) for r in map(self.lib.book, ids)]
+        jobs = [(r["path"], r["title"], self.lib.changes(r)) for r in map(self.lib.book, ids)]
         device, cancel = self.device, self._cancel
         cancel.clear()
         self.sending = True
@@ -277,7 +277,7 @@ class KindleBar(Gtk.Revealer):
         def work():
             sent, failed = 0, []
             shown = [None]
-            for i, (path, title) in enumerate(jobs, 1):
+            for i, (path, title, changes) in enumerate(jobs, 1):
                 def stage(verb, fraction):
                     now = (i, verb, int(fraction * 100))
                     if now != shown[0]:
@@ -286,7 +286,7 @@ class KindleBar(Gtk.Revealer):
                         GLib.idle_add(self._step, f"{verb}{where}: {title}", fraction)
                 try:
                     stage("Đang gửi", 0)
-                    name = kindle.send(device, path, stage, cancel)
+                    name = kindle.send(device, path, stage, cancel, changes)
                     sent += 1
                     GLib.idle_add(self._sent, kindle.Entry(name))
                 except kindle.Cancelled:
@@ -314,6 +314,8 @@ class KindleBar(Gtk.Revealer):
         if self.device:
             self._idle()
         text = f"Đã gửi {sent} cuốn sang {device.name}." if sent or not failed else ""
+        if sent and device.can_eject:
+            text += " Bấm Ngắt kết nối trước khi rút cáp."
         if self._cancel.is_set():
             text = f"Đã dừng. {text}"
         if failed:

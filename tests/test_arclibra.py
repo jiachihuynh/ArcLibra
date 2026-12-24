@@ -11,9 +11,11 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from arclibra.formats import BookError, html_to_text, normalise_html, open_reflowable, sniff  # noqa: E402
 from arclibra.formats import mobi  # noqa: E402
-from arclibra import kindle, library  # noqa: E402
+from arclibra import kindle, library, pictures  # noqa: E402
+from arclibra.metadata import parse_date, show_date, tidy_date  # noqa: E402
 from arclibra.library import Library  # noqa: E402
 from arclibra.text import fold, matcher  # noqa: E402
+from gi.repository import GdkPixbuf  # noqa: E402
 
 
 def make_epub(path):
@@ -144,6 +146,28 @@ class TextAndLibrary(unittest.TestCase):
             self.assertEqual(len(lib.bookmarks(i)), 1)
             lib.close()
 
+    def test_edited_metadata(self):
+        self.assertEqual([parse_date(t) for t in ("18/5/2024", "05/2024", "2024", "2024-05-18", "", "31/02/2024", "mai")],
+                         ["2024-05-18", "2024-05", "2024", "2024-05-18", "", None, None])
+        self.assertEqual((show_date("2024-05-18"), tidy_date("0101-01-01 00:00:00+00:00"), tidy_date("2017-08-03")),
+                         ("18/05/2024", "", "2017-08-03"))
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            os.makedirs(os.path.join(d, "covers"))
+            lib = Library(d)
+            path = os.path.join(d, "a.epub")
+            make_epub(path)
+            i = lib.add(path, "EPUB", "a")
+            self.assertIsNone(lib.changes(lib.book(i)))
+            lib.edit_metadata(i, "Mới", "A & B", "NXB", "2024")
+            lib.set_metadata(i, "Đạo Quân", "x")                       # a later scan of the file
+            self.assertEqual(lib.changes(lib.book(i)), {"title": "Mới", "authors": ["A", "B"], "publisher": "NXB",
+                                                        "published": "2024", "cover": None})
+            lib.reset_metadata(i)
+            self.assertEqual(len(lib.unscanned()), 1)
+            lib.set_metadata(i, "Đạo Quân", "x")
+            self.assertEqual(lib.book(i)["title"], "Đạo Quân")
+            lib.close()
+
     def test_views_categories_and_upgrade_from_1_0(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             os.makedirs(os.path.join(d, "covers"))
@@ -204,7 +228,7 @@ class Kindle(unittest.TestCase):
 
     def test_matching(self):
         def row(stem, title, author=""):
-            return {"path": f"/b/{stem}.epub", "title": title, "author": author}
+            return {"path": f"/b/{stem}.epub", "title": title, "author": author, "edited": 0}
         index = kindle.Index([kindle.Entry("Hệ Thống_ Một.azw3"), kindle.Entry("Dune_B00B7NPRY8.kfx"),
                               kindle.Entry("B000FC1PJI.azw", "Tập 1", "Nguyễn A"),
                               kindle.Entry("Gửi qua mail_0123456789ABCDEF0123456789ABCDEF.azw3"),
@@ -242,6 +266,10 @@ class Kindle(unittest.TestCase):
         self.write("K", "documents", name, data=b"mine")
         kindle.send(self.device, src, lambda *a: None, stop)
         self.assertEqual(os.path.getsize(target), 4)
+        self.write("K", "documents", name, data=b"")                  # cut off by an unplugged cable
+        self.assertEqual(self.device.scan(), [])
+        kindle.send(self.device, src, lambda *a: None, stop)
+        self.assertEqual(os.path.getsize(target), 3 << 20)
         other = self.write("b.pdf", data=b"1" * (3 << 20))
         with self.assertRaises(kindle.Cancelled):
             kindle.send(self.device, other, lambda *a: stop.set(), stop)
@@ -250,6 +278,41 @@ class Kindle(unittest.TestCase):
         self.device.free = lambda: 5
         with self.assertRaisesRegex(kindle.KindleError, "chỗ trống"):
             kindle.send(self.device, other, lambda *a: None, stop)
+
+    def picture(self, *name, size=(600, 900), color=0xFF0000FF):
+        pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, *size)
+        pixbuf.fill(color)
+        path = os.path.join(self.tmp.name, *name)
+        pixbuf.savev(path, "png", [], [])
+        return path
+
+    def test_home_screen_cover_and_edited_copy(self):
+        thumbs = os.path.join(self.tmp.name, "K", "system", "thumbnails")
+        os.makedirs(thumbs)
+        samples, stop = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples"), threading.Event()
+        cover = os.path.join(self.tmp.name, "c.jpg")
+        with open(self.picture("c.png"), "rb") as f, open(cover, "wb") as out:
+            out.write(pictures.jpeg(f.read(), 1600, 2400))
+        changes = {"title": "Tên mới: hay", "authors": ["Lê A", "Trần B"], "publisher": "", "published": "2024-05",
+                   "cover": cover}
+        for name in ("sample.azw3", "sample.mobi"):
+            src = os.path.join(samples, name)
+            with open(src, "rb") as f:
+                before = f.read()
+            kindle.send(self.device, src, lambda *a: None, stop, changes)
+            with open(src, "rb") as f:
+                self.assertEqual(f.read(), before)                    # the original is left alone
+            old, new = open_reflowable(src), open_reflowable(os.path.join(self.docs, name))
+            self.assertEqual((new.title, new.author, new.publisher, new.published), ("Tên mới: hay", "Lê A, Trần B", "", "2024-05"))
+            self.assertEqual([new.chapter_html(i) for i in range(len(new.chapters))],
+                             [old.chapter_html(i) for i in range(len(old.chapters))])
+            self.assertEqual(new.toc, old.toc)
+            shown = kindle._picture_name(kindle._mobi_header(os.path.join(self.docs, name)))
+            size = GdkPixbuf.Pixbuf.new_from_file(os.path.join(thumbs, shown))
+            self.assertEqual((size.get_width(), size.get_height()), (333, 500))
+            os.remove(os.path.join(thumbs, shown))                    # dropped by the Kindle: back at the next connection
+            self.device.scan()
+            self.assertTrue(os.path.getsize(os.path.join(thumbs, shown)))
 
     def test_detection(self):
         root = os.path.dirname(self.docs)

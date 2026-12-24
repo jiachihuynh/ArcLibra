@@ -68,16 +68,26 @@ struct Kindle {
         if (s) { out = s; CoTaskMemFree(s); }
         return out;
     }
-    bool locate() {
+    // Object id of a folder such as L"documents" or L"system/thumbnails", empty when there is none.
+    bool locate(std::wstring path = L"documents") {
         std::vector<std::wstring> stores;
         if (!children(WPD_DEVICE_OBJECT_ID, stores)) return false;
         for (auto &store : stores) {
-            std::vector<std::wstring> ids;
-            if (!children(store, ids)) continue;
-            for (auto &id : ids) {
-                bool folder;
-                if (!_wcsicmp(name(id, folder).c_str(), L"documents") && folder) { storage = store; documents = id; return true; }
+            std::wstring at = store;
+            for (size_t from = 0; !at.empty() && from <= path.size();) {
+                size_t to = path.find(L'/', from);
+                if (to == std::wstring::npos) to = path.size();
+                std::wstring part = path.substr(from, to - from), next;
+                std::vector<std::wstring> ids;
+                children(at, ids);
+                for (auto &id : ids) {
+                    bool folder;
+                    if (!_wcsicmp(name(id, folder).c_str(), part.c_str()) && folder) { next = id; break; }
+                }
+                at = next;
+                from = to + 1;
             }
+            if (!at.empty()) { storage = store; documents = at; return true; }
         }
         return false;
     }
@@ -150,11 +160,11 @@ API int wpd_list(const wchar_t *id, NameFn found) {
     return count;
 }
 
-API int wpd_send(const wchar_t *id, const wchar_t *path, const wchar_t *name, StepFn step) {
+API int wpd_send(const wchar_t *id, const wchar_t *folder_path, const wchar_t *path, const wchar_t *name, StepFn step) {
     Com com;
     Kindle k;
     if (!k.open(id)) return -1;
-    if (!k.locate()) return -2;
+    if (!k.locate(folder_path)) return -2;
     std::vector<std::wstring> ids;
     if (!k.children(k.documents, ids)) return -1;
     for (auto &child : ids) {
