@@ -37,7 +37,7 @@ def make_epub(path):
 
 class Formats(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         self.path = lambda n: os.path.join(self.tmp.name, n)
 
@@ -63,7 +63,7 @@ class Formats(unittest.TestCase):
                 open_reflowable(self.path(name))
 
     def test_mobi6_with_filepos_and_drm(self):
-        def build(enc=0):
+        def build(name, enc=0):
             head = b"<html><body><a filepos=%010d>Hai</a>"
             one = b"<p>Mot</p><mbp:pagebreak/>"
             text = head % (len(head % 0) + len(one)) + one + b"<h1>Hai</h1></body></html>"
@@ -78,16 +78,16 @@ class Formats(unittest.TestCase):
             for r in recs:
                 table += struct.pack(">LL", off, 0)
                 off += len(r)
-            with open(self.path("m.mobi"), "wb") as f:
+            with open(self.path(name), "wb") as f:
                 f.write(b"\0" * 60 + b"BOOKMOBI" + b"\0" * 8 + struct.pack(">H", 2) + table + b"\0\0" + b"".join(recs))
-        build()
+        build("m.mobi")
         b = open_reflowable(self.path("m.mobi"))
         self.assertEqual((b.title, len(b.chapters)), ("Test", 2))
         self.assertIn(b'href="/part/1"', b.get("/part/0")[0])
         self.assertIn(b"<h1>Hai</h1>", b.get("/part/1")[0])
-        build(enc=2)
+        build("drm.mobi", enc=2)
         with self.assertRaisesRegex(BookError, "DRM"):
-            open_reflowable(self.path("m.mobi"))
+            open_reflowable(self.path("drm.mobi"))
 
     def test_palmdoc_native_matches_python(self):
         sample = b"\x03abc" + b"hello" + bytes([0x80 | (5 >> 5), (5 << 3 & 0xFF) | 2]) + bytes([0x80, 1 << 3 | 7]) + b"\xe1"
@@ -122,7 +122,7 @@ class TextAndLibrary(unittest.TestCase):
         self.assertNotIn(needle, key("dao"))
 
     def test_moved_file_keeps_progress_and_hide(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             os.makedirs(os.path.join(d, "covers"))
             lib = Library(d)
             old, new = os.path.join(d, "a.epub"), os.path.join(d, "sub", "a.epub")
@@ -144,7 +144,7 @@ class TextAndLibrary(unittest.TestCase):
             lib.close()
 
     def test_views_categories_and_upgrade_from_1_0(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             os.makedirs(os.path.join(d, "covers"))
             db = sqlite3.connect(os.path.join(d, "library.db"))
             db.execute("CREATE TABLE books(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL, "
