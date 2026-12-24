@@ -1,0 +1,93 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./packaging/build-deb.sh
+      - name: Install the package
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ./dist/arclibra_*.deb xvfb metacity dbus-x11 >/dev/null
+      - name: Test
+        run: |
+          gcc -O2 -shared -fPIC -o arclibra/native/palmdoc.so arclibra/native/palmdoc.c
+          /usr/bin/python3 -m unittest discover -s tests
+          cat > /tmp/run.sh <<'S'
+          metacity --sm-disable 2>/dev/null &
+          sleep 1
+          timeout 240 /usr/bin/python3 tests/smoke.py shots
+          S
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 xvfb-run -a -s "-screen 0 1100x760x24" dbus-run-session bash /tmp/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: linux-shots, path: shots}
+      - uses: actions/upload-artifact@v4
+        with: {name: linux, path: dist/*.deb}
+
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run: {shell: "msys2 {0}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gtk3 mingw-w64-ucrt-x86_64-python-gobject
+            mingw-w64-ucrt-x86_64-python-cairo mingw-w64-ucrt-x86_64-python-lxml mingw-w64-ucrt-x86_64-poppler
+            mingw-w64-ucrt-x86_64-poppler-data mingw-w64-ucrt-x86_64-librsvg mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-pyinstaller
+      - name: Native parts
+        run: packaging/windows/build.sh native
+      - name: Unit tests
+        run: python -m unittest discover -s tests
+      - name: Smoke test
+        run: timeout 300 python tests/smoke.py shots
+      - name: Package
+        if: always()
+        run: packaging/windows/build.sh
+      - name: Installer
+        if: always()
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path arclibra/__init__.py -Pattern '__version__ = "(.*)"').Matches[0].Groups[1].Value
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile build/MicrosoftEdgeWebview2Setup.exe
+          if ((Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe).Status -ne "Valid") { throw "bad signature" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$v" packaging\windows\arclibra.iss
+          Compress-Archive dist/ArcLibra "dist/ArcLibra-$v-windows-x64-portable.zip"
+          Get-ChildItem dist | Format-Table Name, Length
+      - name: Install and open a book
+        if: always()
+        shell: pwsh
+        run: ./tests/installed.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: windows-shots, path: shots}
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: "dist/ArcLibra-*"}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: files, pattern: "{linux,windows}"}
+      - run: |
+          cd files && mv linux/* windows/* . && sha256sum *.deb *.exe *.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "ArcLibra ${GITHUB_REF_NAME#v}" --generate-notes \
+            *.deb *.exe *.zip SHA256SUMS.txt
+        env: {GH_TOKEN: "${{ github.token }}"}

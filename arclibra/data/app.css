@@ -1,0 +1,46 @@
+/* library: fixed light palette, whatever the desktop theme */
+.al-top, .al-body, .library-view, .library-view iconview, .library-view treeview { background-color: #ffffff; background-image: none; color: #1b1d22; }
+.al-controls { background: #ffffff; border: none; box-shadow: none; min-height: 34px; padding: 4px 8px 0 8px; color: #1b1d22; }
+.al-controls button { color: #1b1d22; }
+.al-tools { padding: 4px 16px 12px 22px; }
+.al-tools button { background-image: none; box-shadow: none; text-shadow: none; }
+.al-add { background-color: #dfe6fc; color: #1f4fe0; border: none; border-radius: 3px; padding: 3px 13px; min-height: 28px; }
+.al-add label { color: #1f4fe0; }
+.al-add:hover { background-color: #cdd9fb; }
+.al-search { background-color: #ffffff; background-image: none; color: #1b1d22; border: 1px solid #8b8f99; border-radius: 3px; box-shadow: none; min-height: 32px; padding: 0 10px; }
+.al-search:focus { border-color: #1f4fe0; }
+.al-search image { color: #4a4d55; }
+.al-layout, .al-layout:checked { background-color: transparent; border: none; border-radius: 0; border-bottom: 2px solid transparent; padding: 5px 7px; }
+.al-layout:hover { background-color: #f0f2f7; }
+.al-layout:checked { border-bottom-color: #1f4fe0; }
+
+.al-sidebar, .al-sidebar list, .al-sidebar scrolledwindow { background-color: #ececee; background-image: none; color: #22242a; }
+.al-brand { font-size: 1.05em; color: #22242a; }
+.al-brand-sub { font-size: 1.1em; font-weight: 700; color: #16181d; }
+.al-sidebar row { padding: 9px 14px 9px 13px; border: none; border-left: 3px solid transparent; background-color: transparent; background-image: none; }
+.al-sidebar row label { color: #22242a; }
+.al-sidebar row .al-count { color: #6c6f78; }
+.al-sidebar row:hover { background-color: #e2e3e7; }
+.al-sidebar row:selected { background-color: #ffffff; border-left-color: #1f4fe0; }
+.al-sidebar row:selected .al-count { color: #16181d; font-weight: 700; }
+.al-sidebar row.al-sep, .al-sidebar row.al-sep:hover { padding: 5px 0; border-left-width: 0; min-height: 0; background-color: transparent; }
+.al-sidebar separator { background-color: #d3d4d9; min-height: 1px; }
+.al-foot { padding: 9px 14px 9px 16px; border: none; border-radius: 0; background: none; box-shadow: none; }
+.al-foot label { color: #22242a; font-weight: normal; }
+.al-foot:hover { background-color: #e2e3e7; }
+
+.library-view undershoot { background: none; }
+.library-view treeview:selected { background-color: #dfe6fc; color: #1b1d22; }
+.library-view treeview header button { background: #ffffff; color: #6c6f78; border: none; border-bottom: 1px solid #d3d4d9; box-shadow: none; padding: 8px; }
+.library-view progressbar, .library-view treeview.progressbar { background-color: #1f4fe0; background-image: none; border: none; color: #ffffff; }
+.library-view treeview.trough { background-color: #dfe3ee; background-image: none; border: none; color: #1b1d22; }
+.empty-title { font-size: 1.5em; font-weight: 700; }
+.reader-footer { padding: 2px 12px; border-top: 1px solid alpha(currentColor, 0.12); }
+.reader-footer label { font-size: 0.9em; }
+.toast { background-color: rgba(30, 32, 36, 0.94); color: #ffffff; border-radius: 8px; padding: 10px 16px; margin: 24px; }
+.theme-swatch { min-width: 52px; min-height: 34px; padding: 0; border-radius: 6px; background-image: none; }
+.theme-light { background-color: #ffffff; color: #1c1c1e; }
+.theme-sepia { background-color: #f6efdf; color: #40352a; }
+.theme-dark { background-color: #22252a; color: #d3d5d9; }
+.theme-black { background-color: #000000; color: #b9bbbf; }
+.theme-swatch:checked { box-shadow: 0 0 0 3px @theme_selected_bg_color; }

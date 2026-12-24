@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=ArcLibra
+GenericName=Ebook Reader
+GenericName[vi]=Trình đọc ebook
+Comment=Offline ebook library and reader
+Comment[vi]=Thư viện và trình đọc ebook offline
+Exec=arclibra %F
+Icon=arclibra
+Terminal=false
+Categories=Office;Viewer;
+Keywords=ebook;epub;azw3;mobi;pdf;kindle;sách;truyện;
+MimeType=application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.ebook;application/vnd.amazon.mobi8-ebook;application/x-mobi8-ebook;application/pdf;
+StartupWMClass=arclibra
