@@ -163,7 +163,7 @@ class WebReader(Gtk.DrawingArea, ReaderBase):
     def _css(self):
         s = dict(self.settings)
         s["width"] = s["width"] / s["zoom"]      # only the text grows, the column keeps its width
-        return ("html { font-family: Georgia, Cambria, serif; }\n@layer arclibra {\n" + stylesheet(s) + "}").replace("</", "<\\/")
+        return ("html { font-family: Cambria, 'Times New Roman', serif; }\n@layer arclibra {\n" + stylesheet(s) + "}").replace("</", "<\\/")
 
     def apply_settings(self):
         if not self._ready:

@@ -213,6 +213,16 @@ def run():
     done.clear()
     w.reader.search("needle", lambda rows: None, lambda n, capped: done.append(n))
     check("pdf search", until(lambda: done) and done[0] == 40, done)
+    for name in ("sample.azw3", "sample.mobi"):         # made with calibre from make_epub()
+        w.open_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples", name))
+        r = w.reader
+        ok = until(lambda: r._loaded_path and r.pages > 1)
+        first = js(r, "document.body.innerText.trim().slice(0, 8)")
+        r.goto(r.toc[-2][2])
+        until(lambda: r._loaded_path)
+        pump(0.8)
+        check(name, ok and first == "Chương 0" and "Chương 3" in js(r, "document.body.innerText"),
+              f"{first}, {len(r.toc)} contents entries, {r.location()}")
     w.close_book()
     w._set_layout("list")
     shot("5-list")

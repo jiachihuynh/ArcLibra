@@ -325,7 +325,8 @@ class Window(Gtk.ApplicationWindow):
         installed = {f.get_name() for f in self.get_pango_context().list_families()}
         names = [f for f in ("Noto Serif", "Noto Sans", "Literata", "Bookerly", "Merriweather", "Lora", "Georgia",
                              "Cambria", "Palatino Linotype", "Segoe UI", "Times New Roman", "Liberation Serif", "DejaVu Serif", "Ubuntu", "Roboto", "Open Sans",
-                             "Arial", "Liberation Sans") if f in installed]
+                             "Arial", "Liberation Sans")
+                 if f in installed and not (WIN and f == "Georgia")]     # its Vietnamese accents come out misplaced
         if s["font"] and s["font"] not in names:
             names.append(s["font"])
         for f in names:
@@ -1049,6 +1050,7 @@ class Window(Gtk.ApplicationWindow):
             x, y = self.get_position()
             w, h = self.get_size()
             mine = self.toast.get_preferred_size()[1]
+            mine.height = self.toast.get_preferred_height_for_width(mine.width)[1]
             self.toast.resize(mine.width, mine.height)
             self.toast.move(x + (w - mine.width) // 2, y + h - mine.height - 20)
         if self._toast_timer:
