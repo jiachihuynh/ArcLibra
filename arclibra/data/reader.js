@@ -3,7 +3,7 @@
    #@0.42 (fraction)  #@end  #@find=<k>:<query>  #anchor */
 (function () {
   if (window.top !== window || !/^(arc:|http:\/\/b\d+\.arc\.invalid\/)/.test(location.href)) return;
-  const root = document.documentElement;
+  let root = document.documentElement;                    // still null here in WebView2
   const edge = window.chrome && window.chrome.webview;      // WebView2 on Windows, else WebKitGTK
   const post = m => (edge || window.webkit.messageHandlers.arc).postMessage(JSON.stringify(m));
   const cssVar = n => getComputedStyle(root).getPropertyValue(n).trim();
@@ -136,6 +136,7 @@
 
   function start() {
     if (ready || !body()) return;
+    root = document.documentElement;
     ready = true;
     paged = cssVar('--arc-paged') !== '0';
     go(location.hash);

@@ -46,7 +46,7 @@ def icon_button(icon, tip, cls=Gtk.Button, **kw):
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app, library):
-        super().__init__(application=app, title="ArcLibra", icon_name="arclibra")
+        super().__init__(application=app, title="ArcLibra", icon_name=None if WIN else "arclibra")
         self.lib, self.app = library, app
         self.reader = self._web = self._pdf = self.book_id = None
         self._worker = None
@@ -81,6 +81,7 @@ class Window(Gtk.ApplicationWindow):
         if WIN:                          # the web view is a native window that covers GTK overlays
             self.toast = Gtk.Window(type=Gtk.WindowType.POPUP, transient_for=self)
             self.toast.add(self.toast_label)
+            self.toast_label.get_style_context().add_class("toast-window")
             self.toast_label.show()
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             page.pack_start(self.headers, False, False, 0)
@@ -1045,10 +1046,10 @@ class Window(Gtk.ApplicationWindow):
         self.toast_label.set_text(str(text))
         self.toast.show()
         if WIN:
-            self.toast.resize(1, 1)
             x, y = self.get_position()
             w, h = self.get_size()
             mine = self.toast.get_preferred_size()[1]
+            self.toast.resize(mine.width, mine.height)
             self.toast.move(x + (w - mine.width) // 2, y + h - mine.height - 20)
         if self._toast_timer:
             GLib.source_remove(self._toast_timer)
@@ -1091,6 +1092,10 @@ class App(Gtk.Application):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.IconTheme.get_default().append_search_path(DATA)
+        if WIN:
+            from gi.repository import GdkPixbuf
+            Gtk.Window.set_default_icon_list([GdkPixbuf.Pixbuf.new_from_file_at_size(
+                os.path.join(DATA, "arclibra.svg"), n, n) for n in (16, 24, 32, 48, 256)])
 
     def _ensure(self):
         if self.window is None:
@@ -1108,6 +1113,7 @@ class App(Gtk.Application):
         w = self._ensure()
         if w.reader is None:
             w.refresh()
+            w.shelf.view.grab_focus()
             w.start_background()
         w.present()
 

@@ -38,6 +38,7 @@
 .reader-footer { padding: 2px 12px; border-top: 1px solid alpha(currentColor, 0.12); }
 .reader-footer label { font-size: 0.9em; }
 .toast { background-color: rgba(30, 32, 36, 0.94); color: #ffffff; border-radius: 8px; padding: 10px 16px; margin: 24px; }
+.toast-window { margin: 0; border-radius: 0; }
 .theme-swatch { min-width: 52px; min-height: 34px; padding: 0; border-radius: 6px; background-image: none; }
 .theme-light { background-color: #ffffff; color: #1c1c1e; }
 .theme-sepia { background-color: #f6efdf; color: #40352a; }
