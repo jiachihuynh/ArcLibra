@@ -264,6 +264,7 @@ def plug_kindle(w, ids):
               and A.open_reflowable(os.path.join(docs, "Đường xa.azw3")).title == "Đường xa", w.toast_label.get_text())
     else:
         check("EPUB without calibre explained", "Calibre" in w.toast_label.get_text(), w.toast_label.get_text())
+        check("long message fits", w.toast.get_allocated_height() < 160, w.toast.get_allocated_height())
     w.nav.view = "kindle"
     w.refresh()
     check("Kindle view", len(w.shelf.store) == len(ticked()) >= 2, len(w.shelf.store))

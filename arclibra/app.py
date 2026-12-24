@@ -1070,6 +1070,9 @@ class Window(Gtk.ApplicationWindow):
         if WIN:
             x, y = self.get_position()
             w, h = self.get_size()
+            # GTK makes a window tall enough for its narrowest wrapping: fix the width first
+            self.toast_label.set_size_request(-1, -1)
+            self.toast_label.set_size_request(self.toast_label.get_preferred_width()[1], -1)
             mine = self.toast.get_preferred_size()[1]
             mine.height = self.toast.get_preferred_height_for_width(mine.width)[1]
             self.toast.resize(mine.width, mine.height)
