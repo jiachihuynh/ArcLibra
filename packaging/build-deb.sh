@@ -30,7 +30,8 @@ Maintainer: ArcLibra <arclibra@localhost>
 Section: text
 Priority: optional
 Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, python3-lxml, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-soup-3.0, libpoppler-glib8t64 | libpoppler-glib8
-Recommends: poppler-data, fonts-noto-core
+Recommends: poppler-data, fonts-noto-core, gvfs-backends
+Suggests: calibre
 Description: Offline ebook library and reader
  Reads EPUB, AZW3, MOBI, PRC and PDF. Opens large books quickly by
  decompressing only the chapter being read.

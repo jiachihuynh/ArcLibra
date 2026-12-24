@@ -4,13 +4,14 @@ import sqlite3
 import struct
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from arclibra.formats import BookError, html_to_text, normalise_html, open_reflowable, sniff  # noqa: E402
 from arclibra.formats import mobi  # noqa: E402
-from arclibra import library  # noqa: E402
+from arclibra import kindle, library  # noqa: E402
 from arclibra.library import Library  # noqa: E402
 from arclibra.text import fold, matcher  # noqa: E402
 
@@ -185,6 +186,100 @@ class TextAndLibrary(unittest.TestCase):
             lib = Library(d)
             self.assertEqual(lib.folders(), [])      # stays removed
             lib.close()
+
+
+class Kindle(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.tmp.cleanup)
+        self.docs = os.path.join(self.tmp.name, "K", "documents")
+        os.makedirs(os.path.join(self.docs, "Tác giả", "x.sdr"))
+        self.device = kindle.FolderKindle(os.path.dirname(self.docs))
+
+    def write(self, *name, data=b"x"):
+        path = os.path.join(self.tmp.name, *name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def test_matching(self):
+        def row(stem, title, author=""):
+            return {"path": f"/b/{stem}.epub", "title": title, "author": author}
+        index = kindle.Index([kindle.Entry("Hệ Thống_ Một.azw3"), kindle.Entry("Dune_B00B7NPRY8.kfx"),
+                              kindle.Entry("B000FC1PJI.azw", "Tập 1", "Nguyễn A"),
+                              kindle.Entry("Gửi qua mail_0123456789ABCDEF0123456789ABCDEF.azw3"),
+                              kindle.Entry(kindle.safe_stem("dài " * 100) + ".azw3"), kindle.Entry("!!!.pdf")])
+        for r in (row("He Thong - Mot", "?"), row("x", "Dune", "Frank Herbert"), row("x", "TẬP 1", "A, Nguyễn"),
+                  row("gửi qua mail", "x"), row("dài " * 100, "x"), row("x", "Tập 1")):
+            self.assertTrue(index.has(r), r)
+        for r in (row("x", "Tập 1", "Trần B"), row("x", "Tập 2", "Nguyễn A"), row("???", "..."), row("Hệ Thống", "Hệ Thống")):
+            self.assertFalse(index.has(r), r)
+
+    def test_scan_reads_titles_and_skips_the_rest(self):
+        sample = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples", "sample.azw3")
+        with open(sample, "rb") as f:
+            self.write("K", "documents", "Tác giả", "B00.azw3", data=f.read())
+        self.write("K", "documents", "Tác giả", "x.sdr", "y.azw3")
+        self.write("K", "documents", "My Clippings.txt")
+        os.makedirs(os.path.join(self.docs, "dictionaries"))
+        self.write("K", "documents", "dictionaries", "Oxford.azw")
+        self.write("K", "documents", "hỏng.mobi", data=b"\0" * 60 + b"BOOKMOBI\xff\xff\xff\xff")
+        leftover = self.write("K", "documents", ".arclibra-1.part")
+        entries = sorted(self.device.scan())
+        self.assertEqual([e.name for e in entries], ["B00.azw3", "hỏng.mobi"])
+        book = open_reflowable(sample)
+        self.assertEqual(entries[0].title, book.title)
+        self.assertFalse(os.path.exists(leftover))
+
+    def test_copy_never_overwrites_and_cleans_up(self):
+        src = self.write("Sách_ hay.azw3", data=os.urandom(3 << 20))
+        stop, seen = threading.Event(), []
+        name = kindle.send(self.device, src, lambda verb, f: seen.append(f), stop)
+        target = os.path.join(self.docs, name)
+        with open(src, "rb") as a, open(target, "rb") as b:
+            self.assertEqual(a.read(), b.read())
+        self.assertEqual(seen[-1], 1)
+        self.write("K", "documents", name, data=b"mine")
+        kindle.send(self.device, src, lambda *a: None, stop)
+        self.assertEqual(os.path.getsize(target), 4)
+        other = self.write("b.pdf", data=b"1" * (3 << 20))
+        with self.assertRaises(kindle.Cancelled):
+            kindle.send(self.device, other, lambda *a: stop.set(), stop)
+        self.assertEqual(sorted(os.listdir(self.docs)), sorted([name, "Tác giả"]))
+        stop.clear()
+        self.device.free = lambda: 5
+        with self.assertRaisesRegex(kindle.KindleError, "chỗ trống"):
+            kindle.send(self.device, other, lambda *a: None, stop)
+
+    def test_detection(self):
+        root = os.path.dirname(self.docs)
+        self.assertTrue(kindle._is_disk_kindle(root, "Kindle"))
+        self.assertFalse(kindle._is_disk_kindle(root, "USB"))        # any stick may have a documents folder
+        self.assertTrue(kindle.is_mtp_kindle("Kindle Paperwhite", "mtp://x/"))
+        self.assertFalse(kindle.is_mtp_kindle("Pixel", "mtp://Google_Pixel/"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_windows_portable_devices(self):
+        found = []
+        self.assertGreaterEqual(kindle._wpd().wpd_devices(kindle._WPD_NAME(found.append)), 0)
+        self.assertEqual(kindle._wpd().wpd_ready("no such device"), -1)
+        kindle.find([])
+
+    @unittest.skipIf(os.name == "nt", "gvfs only")
+    def test_gio_copy(self):
+        """The MTP code path on a local folder: same Gio calls, other backend."""
+        from gi.repository import Gio
+        root = Gio.File.new_for_path(os.path.dirname(self.docs))
+        device = kindle.GioKindle(root, "Kindle", None, Gio.File.new_for_path(self.docs))
+        src, stop = self.write("Đạo.azw3", data=b"abc" * 99999), threading.Event()
+        kindle.send(device, src, lambda *a: None, stop)
+        self.assertEqual([e.name for e in device.scan()], ["Đạo.azw3"])
+        self.assertGreater(device.free(), 0)
+        big = self.write("Lớn.pdf", data=b"\1" * (40 << 20))
+        stop.set()
+        with self.assertRaises(kindle.Cancelled):
+            kindle.send(device, big, lambda *a: None, stop)
+        self.assertEqual([e.name for e in device.scan()], ["Đạo.azw3"])
 
 
 if __name__ == "__main__":

@@ -65,7 +65,7 @@ class Sidebar(Gtk.Box):
     def update(self, counts, categories):
         """counts: {view key: number}; categories: [(id, name)]"""
         formats = sorted(k for k in counts if k.startswith("fmt:"))
-        signature = (tuple(formats), tuple(categories), self._expanded)
+        signature = (tuple(formats), tuple(categories), self._expanded, "kindle" in counts)
         if signature != self._signature:
             self._signature, self._counts = signature, {}
             for c in self.list.get_children():
@@ -73,6 +73,8 @@ class Sidebar(Gtk.Box):
             self._row("all", "books", "Tất cả sách")
             self._row("recent", "recent", "Đọc gần đây")
             self._row("favorite", "star", "Yêu thích")
+            if "kindle" in counts:
+                self._row("kindle", "kindle", "Trong Kindle")
             self._row("!formats", "file", "Định dạng")
             if self._expanded:
                 for k in formats:

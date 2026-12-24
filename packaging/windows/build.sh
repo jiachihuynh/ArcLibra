@@ -13,6 +13,7 @@ python packaging/windows/iids.py $inc/WebView2.h build/webview2_iids.h
 gcc -O2 -shared -s -o arclibra/native/palmdoc.dll arclibra/native/palmdoc.c -static-libgcc
 g++ -O2 -std=c++17 -shared -s -static -I$inc -Ibuild -o arclibra/native/webview2.dll arclibra/native/webview2.cpp \
   -lole32 -lshlwapi -luuid -luser32
+g++ -O2 -std=c++17 -shared -s -static -o arclibra/native/wpd.dll arclibra/native/wpd.cpp -lole32 -luuid
 cp build/webview2/build/native/x64/WebView2Loader.dll arclibra/native/
 [ "$1" = native ] && exit 0
 export MINGW_PREFIX_WIN=$(cygpath -m "$MINGW_PREFIX")

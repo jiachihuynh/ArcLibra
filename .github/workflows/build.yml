@@ -36,32 +36,11 @@ jobs:
 
   windows:
     runs-on: windows-2022
-    defaults:
-      run: {shell: "msys2 {0}"}
     steps:
       - uses: actions/checkout@v5
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gtk3 mingw-w64-ucrt-x86_64-python-gobject
-            mingw-w64-ucrt-x86_64-python-cairo mingw-w64-ucrt-x86_64-python-lxml mingw-w64-ucrt-x86_64-poppler
-            mingw-w64-ucrt-x86_64-poppler-data mingw-w64-ucrt-x86_64-librsvg mingw-w64-ucrt-x86_64-adwaita-icon-theme
-            mingw-w64-ucrt-x86_64-pyinstaller
-      - name: Native parts
-        run: packaging/windows/build.sh native
-      - name: Package
-        run: packaging/windows/build.sh
-      - name: Installer
-        shell: pwsh
-        run: |
-          $v = (Select-String -Path arclibra/__init__.py -Pattern '__version__ = "(.*)"').Matches[0].Groups[1].Value
-          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile build/MicrosoftEdgeWebview2Setup.exe
-          if ((Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe).Status -ne "Valid") { throw "bad signature" }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$v" packaging\windows\arclibra.iss
-          Compress-Archive dist/ArcLibra "dist/ArcLibra-$v-windows-x64-portable.zip"
-          Get-ChildItem dist | Format-Table Name, Length
+      - name: Build, unit tests, installer
+        shell: powershell
+        run: packaging\windows\make.ps1
       - name: Install and open a book
         shell: pwsh
         run: ./tests/installed.ps1

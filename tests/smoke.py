@@ -11,7 +11,7 @@ out = os.path.abspath(sys.argv[1])
 os.makedirs(out, exist_ok=True)
 tmp = tempfile.mkdtemp()
 os.environ.update(XDG_DATA_HOME=os.path.join(tmp, "data"), ARCLIBRA_BOOKS=os.path.join(tmp, "books"),
-                  ARCLIBRA_APP_ID="io.github.arclibra.Smoke")
+                  ARCLIBRA_APP_ID="io.github.arclibra.Smoke", ARCLIBRA_KINDLE=os.path.join(tmp, "kindle"))
 os.makedirs(os.environ["ARCLIBRA_BOOKS"])
 books = os.environ["ARCLIBRA_BOOKS"]
 
@@ -224,8 +224,10 @@ def run():
         check(name, ok and first == "Chương 0" and "Chương 3" in js(r, "document.body.innerText"),
               f"{first}, {len(r.toc)} contents entries, {r.location()}")
     w.close_book()
+    plug_kindle(w, ids)
     w._set_layout("list")
     shot("5-list")
+    unplug_kindle(w)
     broken = os.path.join(tmp, "bad.epub")
     with open(broken, "wb") as f:
         f.write(b"PK\x03\x04junk")
@@ -234,6 +236,49 @@ def run():
     shot("6-message")
     w.close()
     pump(0.5)
+
+
+def plug_kindle(w, ids):
+    """A folder that appears stands in for a Kindle being plugged in."""
+    ticked = lambda: {row[A_ID] for row in w.shelf.store if row[A_TICK]}  # noqa: E731
+    from arclibra import kindle
+    from arclibra.shelf import COL_ID as A_ID, COL_KINDLE as A_TICK
+    w.kindle.choose(w)
+    check("no Kindle explained", "Chưa thấy Kindle" in w.toast_label.get_text() and not w.kindle.get_reveal_child())
+    docs = os.path.join(tmp, "kindle", "documents")
+    os.makedirs(os.path.join(tmp, "new"))
+    os.makedirs(os.path.join(tmp, "new", "documents", "Nguyễn Thử"))
+    with open(os.path.join(tmp, "new", "documents", "Nguyễn Thử", "Cuon hai - Nguyen Thu.azw3"), "wb") as f:
+        f.write(b"x")
+    os.rename(os.path.join(tmp, "new"), os.path.join(tmp, "kindle"))
+    check("Kindle noticed, book ticked", until(lambda: ticked() == {ids["Cuốn hai"]}), w.kindle.label.get_text())
+    w.kindle.send([ids["Tài liệu PDF"]])
+    check("book sent", until(lambda: not w.kindle.sending and ids["Tài liệu PDF"] in ticked()), w.toast_label.get_text())
+    check("file on the Kindle", os.path.getsize(os.path.join(docs, "tài liệu.pdf"))
+          == os.path.getsize(os.path.join(books, "tài liệu.pdf")))
+    w.kindle.send([ids["Đường xa"]])
+    until(lambda: not w.kindle.sending, 90)
+    pump(0.3)
+    if kindle.converter():
+        check("EPUB converted and sent", ids["Đường xa"] in ticked()
+              and A.open_reflowable(os.path.join(docs, "Đường xa.azw3")).title == "Đường xa", w.toast_label.get_text())
+    else:
+        check("EPUB without calibre explained", "Calibre" in w.toast_label.get_text(), w.toast_label.get_text())
+    w.nav.view = "kindle"
+    w.refresh()
+    check("Kindle view", len(w.shelf.store) == len(ticked()) >= 2, len(w.shelf.store))
+    w.nav.view = "all"
+    w.refresh()
+    shot("10-kindle")
+    GLib.timeout_add(1500, lambda: shot("11-kindle-choose") or [d.response(Gtk.ResponseType.CANCEL)
+                     for d in Gtk.Window.list_toplevels() if type(d) is Gtk.Dialog and d.get_visible()] and False)
+    w.kindle.choose(w)
+
+
+def unplug_kindle(w):
+    os.rename(os.path.join(tmp, "kindle"), os.path.join(tmp, "gone"))
+    check("Kindle unplugged", until(lambda: w.kindle.device is None and not w.kindle.get_reveal_child()
+                                    and not any(row[9] for row in w.shelf.store)))
 
 
 def keyboard(w, r):

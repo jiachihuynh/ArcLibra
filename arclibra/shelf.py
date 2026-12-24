@@ -16,7 +16,7 @@ MIN_W, MAX_W, TEXT = 156, 230, 70     # cover width range, height of the caption
 GAP, PAD = 16, 6
 MARGIN = 18
 BLUE = (0.122, 0.31, 0.878)
-COL_ID, COL_TITLE, COL_AUTHOR, COL_FORMAT, COL_PROGRESS, COL_NAME, COL_STAR, COL_PERCENT, COL_OPENED = range(9)
+COL_ID, COL_TITLE, COL_AUTHOR, COL_FORMAT, COL_PROGRESS, COL_NAME, COL_STAR, COL_PERCENT, COL_OPENED, COL_KINDLE = range(10)
 
 
 def _rounded(cr, x, y, w, h, r):
@@ -32,6 +32,7 @@ class BookCell(Gtk.CellRenderer):
     author = GObject.Property(type=str)
     star = GObject.Property(type=bool, default=False)
     progress = GObject.Property(type=float)
+    kindle = GObject.Property(type=bool, default=False)
 
     def __init__(self, cover_path):
         super().__init__()
@@ -148,6 +149,23 @@ class BookCell(Gtk.CellRenderer):
             cr.set_source_rgb(1, 0.79, 0.16)
             cr.fill()
 
+        if self.kindle:                  # tick: this book is on the connected Kindle
+            cx, cy = x + self.w - 19, y + 19
+            cr.arc(cx, cy, 13, 0, 2 * math.pi)
+            cr.set_source_rgb(1, 1, 1)
+            cr.fill()
+            cr.arc(cx, cy, 11, 0, 2 * math.pi)
+            cr.set_source_rgb(0.09, 0.6, 0.29)
+            cr.fill()
+            cr.move_to(cx - 5, cy + 0.5)
+            cr.line_to(cx - 1.5, cy + 4)
+            cr.line_to(cx + 5, cy - 3.5)
+            cr.set_source_rgb(1, 1, 1)
+            cr.set_line_width(2.4)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+            cr.stroke()
+
         title = self._layout(widget, self.title or "", self.w, 14, True, 2)
         cr.set_source_rgb(0.1, 0.11, 0.13)
         cr.move_to(x, y + self.h + 9)
@@ -166,13 +184,13 @@ class Shelf(Gtk.Stack):
         self.library = library
         self._width, self._resize_timer = MIN_W, 0
         self.on_open = self.on_menu = self.on_sort = lambda *a: None
-        self.store = Gtk.ListStore(int, str, str, str, float, str, bool, int, str)
+        self.store = Gtk.ListStore(int, str, str, str, float, str, bool, int, str, bool)
         self.grid = Gtk.IconView(item_width=MIN_W, column_spacing=GAP, row_spacing=14, margin=MARGIN, item_padding=PAD,
                                  selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True)
         self.cell = BookCell(library.cover_path)
         self.grid.pack_start(self.cell, False)
         for name, col in (("book_id", COL_ID), ("title", COL_TITLE), ("author", COL_AUTHOR), ("star", COL_STAR),
-                          ("progress", COL_PROGRESS)):
+                          ("progress", COL_PROGRESS), ("kindle", COL_KINDLE)):
             self.grid.add_attribute(self.cell, name, col)
         self.grid.set_tooltip_column(COL_NAME)
 
@@ -195,6 +213,9 @@ class Shelf(Gtk.Stack):
                 star = Gtk.CellRendererText(text="★", foreground="#e8a800")
                 column.pack_start(star, False)
                 column.add_attribute(star, "visible", COL_STAR)
+                tick = Gtk.CellRendererText(text="✓ Kindle", foreground="#17994a", xpad=8)
+                column.pack_start(tick, False)
+                column.add_attribute(tick, "visible", COL_KINDLE)
             if sort:
                 column.set_clickable(True)
                 column.connect("clicked", lambda _, k=sort: self.on_sort(k))
@@ -264,14 +285,16 @@ class Shelf(Gtk.Stack):
         self.on_menu(self.store[path][COL_ID] if path else None, ev)
         return True
 
-    def fill(self, rows, keep=False):
+    def fill(self, rows, keep=False, on_kindle=()):
+        """on_kindle: ids of the books to tick"""
         view = self.view
         at = view.get_vadjustment().get_value()
         view.set_model(None)
         self.store.clear()
         for r in rows:
-            tip = GLib.markup_escape_text("\n".join(filter(None, (r["title"], r["author"], r["format"]))))
+            tip = GLib.markup_escape_text("\n".join(filter(None, (r["title"], r["author"], r["format"],
+                                                                 r["id"] in on_kindle and "Đã có trong Kindle"))))
             opened = time.strftime("%d/%m/%Y", time.localtime(r["opened"])) if r["opened"] else ""
             self.store.append([r["id"], r["title"], r["author"], r["format"], r["progress"], tip, bool(r["favorite"]),
-                               round(r["progress"] * 100), opened])
+                               round(r["progress"] * 100), opened, r["id"] in on_kindle])
         self._set_model(view, at if keep else 0)

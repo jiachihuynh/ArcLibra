@@ -30,6 +30,15 @@ Menu trỏ thẳng vào thư mục này, nên sửa mã nguồn xong chỉ cần
 Bấm **Thêm thư mục** để chọn nơi chứa sách; app quét lại mỗi lần mở. Muốn có sẵn một thư mục mặc định khi chạy từ mã nguồn,
 ghi đường dẫn vào file `default-folder.txt` cạnh `run.sh`.
 
+## Gửi sang Kindle
+
+Cắm Kindle bằng cáp USB và mở khoá màn hình. App tự nhận ra Kindle, quét sách trong máy và đánh dấu tích xanh lên những cuốn đã có.
+Gửi một cuốn bằng chuột phải → **Gửi sang Kindle**, gửi nhiều cuốn bằng nút **Gửi sang Kindle** trên thanh công cụ.
+
+- AZW3, MOBI, PRC, PDF được chép nguyên file. EPUB cần [Calibre](https://calibre-ebook.com) để chuyển sang AZW3, vì Kindle không đọc được EPUB chép qua cáp.
+- App không ghi đè hay xoá sách có sẵn trong Kindle.
+- Sách được khớp theo tên file, hoặc theo tên sách và tác giả. Với Kindle đời mới (kết nối MTP) app chỉ thấy tên file, nên sách đã đổi tên có thể không được đánh dấu.
+
 ## Phím tắt
 
 | Phím | Tác dụng |
@@ -51,11 +60,13 @@ Tiến độ đọc, dấu trang và ảnh bìa nằm ở `~/.local/share/arclib
 - `arclibra/webreader.py`, `data/reader.js`: phần chung để hiển thị sách chữ; `webview.py` dùng WebKitGTK (Linux), `webview2.py` và `native/webview2.cpp` dùng WebView2 (Windows). Script trong sách và mọi truy cập mạng đều bị chặn.
 - `arclibra/pdfview.py`: hiển thị PDF, vẽ trang ở luồng nền.
 - `arclibra/library.py`, `scanner.py`: SQLite và tiến trình con đọc bìa/metadata.
+- `arclibra/kindle.py`, `kindlebar.py`: nhận Kindle (ổ đĩa USB, MTP qua gvfs hoặc `native/wpd.cpp`), khớp sách, gửi sách.
+  Đặt `ARCLIBRA_KINDLE` là một thư mục có thư mục con `documents` để thử mà không cần Kindle.
 - `arclibra/app.py`, `shelf.py`, `sidebar.py`, `icons.py`: cửa sổ chính, kệ sách, thanh bên và biểu tượng.
 
 Chạy test: `python3 -m unittest discover -s tests` và `python3 tests/smoke.py <thư mục ảnh chụp>` (điều khiển app thật).
 
-Đóng gói: `packaging/build-deb.sh` cho Linux, `packaging/windows/build.sh` (MSYS2 UCRT64) cho Windows. GitHub Actions làm cả hai;
+Đóng gói: `packaging/build-deb.sh` cho Linux, `packaging/windows/make.ps1` cho Windows (xem [BUILD-WINDOWS.md](BUILD-WINDOWS.md)). GitHub Actions làm cả hai;
 đẩy tag `v…` sẽ tạo bản phát hành.
 
 ## Giới hạn

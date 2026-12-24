@@ -29,6 +29,7 @@ SHORTCUTS = (("← →, PageUp/PageDown, Space", "Lật trang"), ("Ctrl + ← �
              ("F11", "Toàn màn hình"), ("Esc", "Đóng khung bên, về thư viện"), ("Ctrl + O", "Mở file"))
 EMPTY = {"recent": "Chưa đọc cuốn nào gần đây", "deleted": "Không có sách nào đã xoá",
          "favorite": "Chưa có sách yêu thích.\nBấm chuột phải vào sách rồi chọn Thêm vào yêu thích.",
+         "kindle": "Kindle chưa có cuốn nào trong thư viện này.",
          "cat": "Danh mục này chưa có sách.\nBấm chuột phải vào sách rồi chọn Danh mục."}
 
 
@@ -117,7 +118,8 @@ class Window(Gtk.ApplicationWindow):
 
         tools = Gtk.Box(spacing=10)
         tools.get_style_context().add_class("al-tools")
-        for icon, text, fn in (("plus", "Thêm sách", self.add_files), ("folder-add", "Thêm thư mục", self.choose_folder)):
+        for icon, text, fn in (("plus", "Thêm sách", self.add_files), ("folder-add", "Thêm thư mục", self.choose_folder),
+                               ("kindle", "Gửi sang Kindle", lambda: self.kindle.choose(self))):
             b, box = Gtk.Button(can_focus=False), Gtk.Box(spacing=8)
             box.pack_start(image(icon, 20, "#1f4fe0"), False, False, 0)
             box.pack_start(Gtk.Label(label=text), False, False, 0)
@@ -157,6 +159,7 @@ class Window(Gtk.ApplicationWindow):
         return header
 
     def _library_page(self):
+        from .kindlebar import KindleBar
         from .shelf import Shelf
         self.shelf = Shelf(self.lib)
         self.shelf.on_open, self.shelf.on_menu, self.shelf.on_sort = self.open_book, self._book_menu, self._sort
@@ -180,9 +183,15 @@ class Window(Gtk.ApplicationWindow):
         self.nothing = Gtk.Label(justify=Gtk.Justification.CENTER)
         self.shelf_stack.add_named(self.nothing, "nothing")
         self.shelf_stack.get_style_context().add_class("al-body")
+        self.kindle = KindleBar(self.lib)
+        self.kindle.on_change = lambda: self.reader is None and self.refresh()
+        self.kindle.on_message = self.notify_user
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        body.pack_start(self.shelf_stack, True, True, 0)
+        body.pack_start(self.kindle, False, False, 0)
         page = Gtk.Box()
         page.pack_start(self.nav, False, False, 0)
-        page.pack_start(self.shelf_stack, True, True, 0)
+        page.pack_start(body, True, True, 0)
         return page
 
     def _reader_header(self):
@@ -359,12 +368,18 @@ class Window(Gtk.ApplicationWindow):
     def refresh(self):
         self._refresh_timer = 0
         query, view, counts = self.search.get_text(), self.nav.view, self.lib.counts()
-        if view.startswith("fmt:") and view not in counts:       # its last book went away
+        on_kindle = ()
+        if self.kindle.device:
+            on_kindle = {r["id"] for r in self.lib.books() if self.kindle.has(r)}
+            counts["kindle"] = len(on_kindle)
+        if view.startswith(("fmt:", "kindle")) and view not in counts:       # its last book went away
             view = self.nav.view = "all"
         self.nav.update(counts, self.lib.categories())
         rows = self.lib.books(query, self.lib.settings["sort"], view)
+        if view == "kindle":
+            rows = [r for r in rows if r["id"] in on_kindle]
         shown = (query, view, self.lib.settings["sort"])
-        self.shelf.fill(rows, keep=shown == getattr(self, "_shown", None))
+        self.shelf.fill(rows, keep=shown == getattr(self, "_shown", None), on_kindle=on_kindle)
         self._shown = shown
         self.nothing.set_text("Không tìm thấy sách phù hợp" if query else EMPTY.get(view.split(":")[0], ""))
         self.shelf_stack.set_visible_child_name("grid" if rows else "empty" if view == "all" and not query else "nothing")
@@ -398,7 +413,9 @@ class Window(Gtk.ApplicationWindow):
                     it = Gtk.CheckMenuItem(label=e[0], active=e[2])
                 else:
                     it = Gtk.MenuItem(label=e[0])
-                if isinstance(e[1], list):
+                if e[1] is None:
+                    it.set_sensitive(False)
+                elif isinstance(e[1], list):
                     it.set_submenu(build(e[1]))
                 else:
                     it.connect("activate", lambda _, f=e[1]: f())
@@ -513,7 +530,7 @@ class Window(Gtk.ApplicationWindow):
 
     def _show_about(self):
         dlg = Gtk.AboutDialog(program_name="ArcLibra", version=__version__, logo_icon_name="arclibra",
-                              comments="Thư viện và trình đọc ebook offline cho Linux.", transient_for=self, modal=True)
+                              comments="Thư viện và trình đọc ebook offline cho Linux và Windows.", transient_for=self, modal=True)
         dlg.connect("response", lambda d, _: d.destroy())
         dlg.show()
 
@@ -548,6 +565,10 @@ class Window(Gtk.ApplicationWindow):
         if row["hidden"]:
             return self._popup([("Khôi phục vào thư viện", then(self.lib.restore, book_id)),
                                 ("Đọc", lambda: self.open_book(book_id)), show], event)
+        to_kindle = []
+        if self.kindle.device:
+            to_kindle = [("Đã có trong Kindle", None) if self.kindle.has(row) else
+                         ("Gửi sang Kindle", lambda: self.kindle.send([book_id]))]
         cats = [(name, then(self.lib.set_category, book_id, i, i not in mine), i in mine)
                 for i, name in self.lib.categories()]
         cats += ([None] if cats else []) + [("Danh mục mới…", lambda: self._new_category(book_id))]
@@ -555,7 +576,7 @@ class Window(Gtk.ApplicationWindow):
             ("Đọc", lambda: self.open_book(book_id)),
             ("Bỏ khỏi yêu thích" if row["favorite"] else "Thêm vào yêu thích",
              then(self.lib.set_favorite, book_id, not row["favorite"])),
-            ("Danh mục", cats), None, show,
+            ("Danh mục", cats), *to_kindle, None, show,
             ("Xoá khỏi thư viện", then(self.lib.hide, book_id,
                                        toast="Đã chuyển vào mục Đã xoá. File sách vẫn còn trên máy."))], event)
 
@@ -1070,6 +1091,7 @@ class Window(Gtk.ApplicationWindow):
         self._started = True
         GLib.timeout_add(150, lambda: self.web() and False)      # warm up the web engine
         GLib.timeout_add(600, lambda: self.rescan() and False)
+        GLib.timeout_add(700, lambda: self.kindle.start() and False)
 
     def _on_close(self, *a):
         if self.reader:
@@ -1078,6 +1100,7 @@ class Window(Gtk.ApplicationWindow):
             self.lib.set("window", list(self.get_size()))
         if self._worker:
             self._worker.stop()
+        self.kindle.shutdown()
         return False
 
 
